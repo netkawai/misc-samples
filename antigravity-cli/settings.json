@@ -1,0 +1,7 @@
+{
+  "model": "Gemini 3.8 Flash (Medium)",
+  "trustedWorkspaces": [
+    "/home/kawai/wlclock",
+    "/home/kawai"
+  ]
+}
