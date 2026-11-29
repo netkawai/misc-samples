@@ -25,7 +25,8 @@
         "claude-opus-5-5": { "disabled": true },
         "claude-opus-5": { "disabled": true },
         "claude-opus-4-8": { "disabled": true },
-        "claude-opus-4-7": { "disabled": true }
+        "claude-opus-4-7": { "disabled": true },
+		"claude-fable-5": { "disabled": true }
       }
     }
   }
