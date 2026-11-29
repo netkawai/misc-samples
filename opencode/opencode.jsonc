@@ -29,7 +29,9 @@
 		"claude-fable-5": { "disabled": true },
 		"claude-sonnet-4-6": { "disabled": true },
 	    "claude-sonnet-5": { "disabled": true },
-	    "claude-sonnet-5-5": { "disabled": true }
+	    "claude-sonnet-5-5": { "disabled": true },
+		"gemini-3.1-pro": { "disabled": true },
+		"Kimi-K3": { "disabled": true }		
       }
     }
   }
