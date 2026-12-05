@@ -1,7 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
 
-  // 1. Default model for new sessions
+  // 1. Default model for new sessions.
+  //    Only TWO models are allowed (enforced by the model allowlist plugin):
+  //      - deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017 (default)
+  //      - deepinfra/Qwen/Qwen3.5-397B-A17B
+  //    Every other model from every provider is removed from the catalog.
   "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
 
   // 2. Ask permission before spawning ANY subagent (via `subagent` tool or Code Mode `agent()`).
@@ -25,6 +29,8 @@
   },
 
   // 5. Lock ALL built-in visible AND hidden maintenance agents to DeepSeek-V4.1-Flash-1017.
+  //    Primary agents may be switched by hand to Qwen/Qwen3.5-397B-A17B; the plugin strips it back
+  //    to the default for subagents so child work never silently moves to the other model.
   //    Keep nested `subagent` denied inside `general` and `explore` (top-level permissions are appended after built-ins).
   "agents": {
     "build": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },

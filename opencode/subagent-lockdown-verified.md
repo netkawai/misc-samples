@@ -35,6 +35,8 @@ However, `opencode models` on v2.4.4 showed **40+ models available under `deepin
 
 File: [opencode.jsonc](file:///home/kawai/repos/misc-samples/opencode/opencode.jsonc) (symlinked at `~/.config/opencode/opencode.jsonc`).
 
+Allowed models: **only two** — `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (default) and `deepinfra/Qwen/Qwen3.5-397B-A17B`. Everything else is removed from the catalog by the plugin.
+
 Additions beyond the basic guide:
 1. **`experimental.permission.save` & `experimental.tool.auto` (`subagent:* -> deny`)** in `policies`:
    - `packages/core/src/managed-policy.ts:53-100` & `packages/core/src/permission.ts:242-266`: disables "Allow always", ignores any saved `subagent` approvals in SQLite, and forces an explicit prompt (`required: true`) every time.
@@ -49,10 +51,10 @@ Additions beyond the basic guide:
 
 File: [lock-default-model.ts](file:///home/kawai/repos/misc-samples/opencode/plugins/lock-default-model.ts) (symlinked at `~/.config/opencode/plugins/lock-default-model.ts`).
 
-Implements three runtime layers using `@opencode/plugin`:
-1. **`ctx.tool.hook("execute.before")`**: Strips any `model` property from `subagent` tool calls (both new spawns and `sessionID` follow-ups) before `SubagentTool` resolves `override` (`packages/core/src/tool/plugin/subagent.ts:126-143`).
-2. **`ctx.model.transform`**: Removes every model from the active catalog except `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` and sets `editor.default.set("deepinfra", "deepseek-ai/DeepSeek-V4.1-Flash-1017")`. Because `SubagentTool.resolveModelRef` (`subagent.ts:254`), `CodeModeAgentsPlugin` (`codemode-agents.ts:218,553`), `SessionContext.selectTitle` (`context.ts:135`), and `SessionRunnerModel.select` (`runner/model.ts:92-106`) all query `models.available()`, no other model (such as `moonshotai/Kimi-K3.1-Pro`) can be resolved or billed.
-3. **`ctx.session.hook("experimental.model.resolve")`**: Pins every session model resolution (`primary`, `compaction`, `title`, `generate`) to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (`packages/core/src/session/runner/model.ts:117-128`).
+Implements three runtime layers using `@opencode/plugin`. The allowlist is the two models `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (default) and `deepinfra/Qwen/Qwen3.5-397B-A17B`:
+1. **`ctx.model.transform`**: Removes every model from the active catalog except the two allowed models and sets `editor.default.set("deepinfra", "deepseek-ai/DeepSeek-V4.1-Flash-1017")`. Because `SubagentTool.resolveModelRef` (`subagent.ts:254`), `CodeModeAgentsPlugin` (`codemode-agents.ts:218,553`), `SessionContext.selectTitle` (`context.ts:135`), and `SessionRunnerModel.select` (`runner/model.ts:92-106`) all query `models.available()`, no other model (such as `moonshotai/Kimi-K3.1-Pro`) can be resolved or billed.
+2. **`ctx.session.hook("experimental.model.resolve")`**: Pins every session model resolution (`primary`, `compaction`, `title`, `generate`) outside the allowlist back to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (`packages/core/src/session/runner/model.ts:117-128`). Either allowed model is left as-is, so a primary agent or subagent can run on Qwen by choice.
+3. **`ctx.tool.hook("execute.before")`**: Constrains `subagent` tool calls before `SubagentTool` resolves the override (`packages/core/src/tool/plugin/subagent.ts:126-143`). A requested model may be **either** allowed model (string `"provider/id"` or `{ providerID, id }` object) and is passed through; any other model, or no model, is replaced with `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
 
 ---
 
@@ -61,12 +63,14 @@ Implements three runtime layers using `@opencode/plugin`:
 Verified after applying and reloading (`opencode reload` and `opencode --standalone`):
 
 - **`opencode models` / `opencode --standalone models`**:
-  - Outputs **only**: `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (down from 40+ DeepInfra models including `moonshotai/Kimi-K3.1-Pro`).
+  - Outputs **only** the two allowed models: `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` and `deepinfra/Qwen/Qwen3.5-397B-A17B` (down from 40+ DeepInfra models including `moonshotai/Kimi-K3.1-Pro`).
 - **`opencode --standalone --print-logs --log-level info models`**:
   - Confirmed plugin loaded cleanly: `msg="loading plugin" id=/home/kawai/.config/opencode/plugins/lock-default-model.ts`. (Note: `opencode plugin list` only lists npm package plugins declared in `plugins`, not auto-discovered local `.ts` files in `~/.config/opencode/plugins/`.)
 - **`opencode debug agents`**:
   - All 7 built-in agents (`build`, `compaction`, `explore`, `general`, `plan`, `summary`, `title`) resolve to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
   - `build` and `plan` end with `{ "action": "subagent", "resource": "*", "effect": "ask" }`.
   - `explore` and `general` end with `{ "action": "subagent", "resource": "*", "effect": "deny" }`.
+- **Subagent model override**:
+  - A `subagent` call requesting `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` or `deepinfra/Qwen/Qwen3.5-397B-A17B` is honoured; any other model (or none) is rewritten to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
 - **`opencode --standalone debug config`**:
   - Confirmed `opencode.jsonc` parses cleanly with zero errors.
