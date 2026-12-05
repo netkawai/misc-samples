@@ -16,7 +16,18 @@ This repo holds the active global config, symlinked into OpenCode:
 - Primary agents can be switched by hand to Qwen; subagents may request **either** allowed model. A `subagent` call with any other model (or none) is rewritten to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
 - Spawning any subagent still prompts (`permissions: subagent * -> ask`), with "allow always" disabled by policy. Code Mode `agent()`/`llm()` are disabled (`experimental.codemode_agents: false`).
 
-**Upgrade-drift check (run after every `opencode upgrade`):**
+**Upgrade-drift check (run after every OpenCode upgrade):**
+
+OpenCode here is upgraded via **pacman** or **npm**, not `opencode upgrade`. After upgrading, run
+the check script in this repo:
+
+```bash
+opencode/check-model-policy.sh   # exit 0 = intact, 1 = drift
+```
+
+`check-model-policy.sh` verifies each item below against a fresh `--standalone` server and exits
+non-zero on drift, so it can gate CI or be called from a shell alias.
+
 
 - [ ] `opencode models` lists **only** the two models. Missing Qwen ⇒ DeepInfra/model catalog drift, plugin/adapter drift. V1-era config keys (`permission`, `enabled_providers`) are re-accepted silently instead of denied.
 - [ ] `opencode debug agents` shows all 7 agents (incl. `title`, `summary`, `compaction`) on DeepSeek. An agent on another model ⇒ the `agents` override stopped applying.

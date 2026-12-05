@@ -41,3 +41,10 @@ Explain that enforcement is layered:
 
 This `AGENTS.md` is a guardrail that asks you to notice and report drift; it does not enforce
 anything by itself.
+
+## Upgrading OpenCode
+
+OpenCode in this environment is upgraded through **pacman** or **npm**. There is no upgrade wrapper:
+after upgrading, run `opencode/check-model-policy.sh` in this repository (or `opencode/check-model-policy.sh --quiet`).
+It reports any drift in the model allowlist, agent pins, policy keys, or plugin loading, and exits
+non-zero on drift.
