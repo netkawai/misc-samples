@@ -4,35 +4,41 @@
   // 1. Default model for new sessions
   "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
 
-  // 2. Only Deep Infra may be used (all other providers are denied)
-  "policies": [
-    { "action": "provider.use", "resource": "*", "effect": "deny" },
-    { "action": "provider.use", "resource": "deepinfra", "effect": "allow" }
+  // 2. Ask permission before spawning ANY subagent (via `subagent` tool or Code Mode `agent()`).
+  //    Change "ask" to "deny" to block subagent spawning completely.
+  "permissions": [
+    { "action": "subagent", "resource": "*", "effect": "ask" }
   ],
 
-  // 3. Lock built-in primary and subagent agents to DeepSeek on Deep Infra
+  // 3. Allow ONLY DeepInfra as a provider, and require a fresh decision every time
+  //    for `subagent` (disabling "Allow always" persistence and saved approvals).
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "deepinfra", "effect": "allow" },
+    { "action": "experimental.permission.save", "resource": "subagent:*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "subagent:*", "effect": "deny" }
+  ],
+
+  // 4. Disable Code Mode `agent()` / `llm()` spawning helpers (also gated by model allowlist plugin)
+  "experimental": {
+    "codemode_agents": false
+  },
+
+  // 5. Lock ALL built-in visible AND hidden maintenance agents to DeepSeek-V4.1-Flash-1017.
+  //    Keep nested `subagent` denied inside `general` and `explore` (top-level permissions are appended after built-ins).
   "agents": {
     "build": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
     "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "general": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "explore": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" }
-  },
-
-  // 4. Disable Anthropic Opus models
-  "providers": {
-    "opencode": {
-      "models": {
-        "claude-opus-5-5": { "disabled": true },
-        "claude-opus-5": { "disabled": true },
-        "claude-opus-4-8": { "disabled": true },
-        "claude-opus-4-7": { "disabled": true },
-		"claude-fable-5": { "disabled": true },
-		"claude-sonnet-4-6": { "disabled": true },
-	    "claude-sonnet-5": { "disabled": true },
-	    "claude-sonnet-5-5": { "disabled": true },
-		"gemini-3.1-pro": { "disabled": true },
-		"Kimi-K3": { "disabled": true }		
-      }
-    }
+    "general": {
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
+    },
+    "explore": {
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
+    },
+    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" }
   }
 }
