@@ -16,6 +16,14 @@ This repo holds the active global config, symlinked into OpenCode:
 - Primary agents can be switched by hand to Qwen; subagents may request **either** allowed model. A `subagent` call with any other model (or none) is rewritten to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
 - Spawning any subagent still prompts (`permissions: subagent * -> ask`), with "allow always" disabled by policy. Code Mode `agent()`/`llm()` are disabled (`experimental.codemode_agents: false`).
 
+**Upgrade-drift check (run after every `opencode upgrade`):**
+
+- [ ] `opencode models` lists **only** the two models. Missing Qwen ⇒ DeepInfra/model catalog drift, plugin/adapter drift. V1-era config keys (`permission`, `enabled_providers`) are re-accepted silently instead of denied.
+- [ ] `opencode debug agents` shows all 7 agents (incl. `title`, `summary`, `compaction`) on DeepSeek. An agent on another model ⇒ the `agents` override stopped applying.
+- [ ] `opencode debug config` includes `policies` and the `experimental.*` policy actions, with no warnings.
+- [ ] `opencode --standalone --print-logs --log-level info models` logs `loading plugin ... lock-default-model.ts` and no plugin error.
+- [ ] `opencode --standalone models | wc -l` is exactly `2`. Anything else ⇒ allowlist not enforced.
+
 **Plugin (`plugins/lock-default-model.ts`) behaviour:**
 1. `ctx.model.transform` — catalog reduced to the two allowed models; default set to DeepSeek.
 2. `ctx.session.hook("experimental.model.resolve")` — any resolved model outside the allowlist is pinned back to DeepSeek.
@@ -24,6 +32,45 @@ This repo holds the active global config, symlinked into OpenCode:
 Verification: `opencode --standalone models` lists exactly the two models, and `opencode --standalone debug config` parses cleanly. See [subagent-lockdown-verified.md](file:///home/kawai/repos/misc-samples/opencode/subagent-lockdown-verified.md) for source-level detail.
 
 > Note: the sections below describe the V1 config layout (`opencode.json`, V1 source paths). The current setup uses `opencode.jsonc` with V2 keys (`permissions`, `policies`, `agents`) as shown above.
+
+---
+
+## Will future OpenCode updates break `opencode.jsonc` / `lock-default-model.ts`?
+
+Short answer: the files will keep loading, but **nothing makes them warn**. V2 keeps deprecated keys loadable and silently drops unknown/invalid plugin registrations (they are logged, not surfaced). So a future release can quietly fall back to "all DeepInfra models allowed" with no in-product warning.
+
+### What V2 guarantees (v2.4.4 source)
+
+| Guarantee | Where | Consequence for this setup |
+| --- | --- | --- |
+| Config parsing uses `onExcessProperty: "ignore"`; V1 fields stay accepted and deprecated | `packages/core/src/config.ts:30`, `https://opencode.ai/config.json` `deprecated` markers | Unknown keys are **ignored silently**; V1 `permission` could be re-read instead of `permissions` |
+| Plugin transforms that throw are "logged and leave the previous definition intact" | `build/plugins/server` doc + `packages/core/src/plugin/*` | A failing model transform = unfiltered catalog, not a hard error |
+| Shipped plugin/SDK moves keep deprecated aliases "until the next minor" | `~/repos/opencode/AGENTS.md` rule | `experimental.*` names are **not** covered; `experimental.model.resolve` can move without an alias |
+| Plugins load asynchronously; server never waits | `~/repos/opencode/AGENTS.md`, v2.2.8 changelog | Early CLI calls may see a partial catalog — plugin may not have applied yet |
+
+### What `AGENTS.md` can and cannot do
+
+`AGENTS.md` (`~/.config/opencode/AGENTS.md` or a project `AGENTS.md`, picked up via `packages/core/src/config/plugin/instruction.ts`) is only a **system-prompt instruction**. It cannot deny a model, change config, or block a provider. It is useful as a *strong instruction* ("never switch model; if the catalog shows more than the two allowed models, stop and tell the user the allowlist plugin failed") — good for making the agent *notice and report* drift, but not enforcement.
+
+Recommended structure:
+
+1. **Enforcement** stays in `opencode.jsonc` + `lock-default-model.ts` (this file).
+2. **Notice + report** goes in `~/.config/opencode/AGENTS.md` (loaded globally in every project).
+3. **Detection** stays in this checklist — run after each upgrade.
+
+Example `~/.config/opencode/AGENTS.md` addition:
+
+```markdown
+## Model policy (MUST follow)
+Only `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` and `deepinfra/Qwen/Qwen3.5-397B-A17B` are permitted.
+If the model picker or a tool exposes any other model, or if either allowed model is missing, do not
+continue: tell the user that the allowlist plugin or config appears to have drifted after an OpenCode
+update, and point them to opencode.jsonc and plugins/lock-default-model.ts.
+```
+
+### Why there is no built-in warning
+
+Nothing in V2 emits an "your plugin no longer applies" event. `opencode debug config` lists sources, the server log records `loading plugin` (or an error), and `opencode models` / `opencode debug agents` show the effective result — those are the only observable signals.
 
 ## Configuration Files (`opencode.jsonc`)
 
