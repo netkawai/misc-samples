@@ -1,0 +1,71 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // ---------------------------------------------------------------------------
+  // OpenCode global config for Windows.
+  // Installed by Setup-OpenCodeLockdown.ps1 to %APPDATA%\opencode\opencode.jsonc
+  // (= C:\Users\<you>\AppData\Roaming\opencode\opencode.jsonc), the Windows
+  // equivalent of ~/.config/opencode/opencode.jsonc. Do not hand-edit the copy
+  // under %APPDATA%; edit this file and re-run the setup script.
+  // ---------------------------------------------------------------------------
+
+  // 1. Default model for new sessions.
+  //    Only TWO models are allowed (enforced by the model allowlist plugin):
+  //      - deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017 (default)
+  //      - deepinfra/Qwen/Qwen3.5-397B-A17B
+  //    Every other model from every provider is removed from the catalog.
+  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+
+  // 2. Ask permission before spawning ANY subagent (via `subagent` tool or Code Mode `agent()`).
+  //    Change "ask" to "deny" to block subagent spawning completely.
+  "permissions": [
+    { "action": "subagent", "resource": "*", "effect": "ask" }
+  ],
+
+  // 3. Allow ONLY DeepInfra as a provider, and require a fresh decision every time
+  //    for `subagent` (disabling "Allow always" persistence and saved approvals).
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "deepinfra", "effect": "allow" },
+    { "action": "experimental.permission.save", "resource": "subagent:*", "effect": "deny" },
+    { "action": "experimental.tool.auto", "resource": "subagent:*", "effect": "deny" }
+  ],
+
+  // 4. Lock ALL built-in visible AND hidden maintenance agents to DeepSeek-V4.1-Flash-1017.
+  //    Primary agents may be switched by hand to Qwen/Qwen3.5-397B-A17B; the plugin strips it back
+  //    to the default for subagents so child work never silently moves to the other model.
+  //    `build` denies launching subagents as well, so a UI-launched session cannot fan out
+  //    without an explicit hand switch to another agent.
+  "agents": {
+    "build": {
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
+    },
+    "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "general": {
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
+    },
+    "explore": {
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
+    },
+    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" }
+  },
+
+  // 5. AGENTS.md: discovered automatically as the global instruction file in this same
+  //    %APPDATA%\opencode folder. The absolute path below is belt-and-braces, because with an
+  //    APPDATA that lives outside the home directory (folder redirection) OpenCode's global
+  //    instruction lookup can miss it. Replace %USERNAME% if you deploy for another account.
+  "instructions": ["C:\\Users\\%USERNAME%\\AppData\\Roaming\\opencode\\AGENTS.md"],
+
+  // 6. Load the model allowlist plugin by PATH, not by discovery.
+  //    Windows has no useful symlinks for this, so the plugin lives next to this file and is
+  //    referenced by a relative directory entry. Relative paths resolve from this file, so it
+  //    keeps working for the CLI, the TUI, `opencode serve`, and the desktop app's own server.
+  //    The directory must contain index.ts (default server entry) and must stay non-empty:
+  //    OpenCode drops configured plugin directories with no entrypoint from the catalog.
+  "plugins": ["./plugins/lock-default-model"]
+}
