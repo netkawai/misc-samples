@@ -2,9 +2,11 @@
 
 <!--
 Source of truth: misc-samples/opencode/windows/AGENTS.md
-Installed by opencode/Setup-OpenCodeLockdown.ps1 as
-  C:\Users\<you>\AppData\Roaming\opencode\AGENTS.md
+Installed by opencode/windows/Setup-OpenCodeLockdown.ps1 as
+  %USERPROFILE%\.config\opencode\AGENTS.md
 (the Windows equivalent of ~/.config/opencode/AGENTS.md). It is loaded for every project.
+OpenCode 2.6.4 reads %XDG_CONFIG_HOME%\opencode when XDG_CONFIG_HOME is set, otherwise
+%USERPROFILE%\.config\opencode; it does not read %APPDATA%\opencode.
 This is an instruction layer only. Enforcement lives in the same folder:
   opencode.jsonc                         (model, policies, agents, permissions, instructions, plugins)
   plugins/lock-default-model/index.ts    (catalog + session model allowlist, subagent model override)
@@ -26,7 +28,7 @@ lists a model outside the two above, either allowed model is missing, an agent r
 model, or the catalog grew again — stop and report it to the user instead of continuing. Say that
 the allowlist/config appears to have drifted after an OpenCode update, and point the user to
 `opencode.jsonc` and `plugins/lock-default-model/index.ts` in the OpenCode config folder
-(`%APPDATA%\opencode` on Windows).
+(`~/.config/opencode` on Windows, or `%XDG_CONFIG_HOME%\opencode` when XDG_CONFIG_HOME is set).
 
 ## Subagents
 
@@ -55,5 +57,5 @@ not supported on Windows). After any update, run this in Windows PowerShell from
 powershell.exe -ExecutionPolicy Bypass -File opencode\windows\Test-OpenCodePolicy.ps1
 ```
 
-It reports drift in the model allowlist, agent pins, plugin loading, and the config folder itself,
-and exits non-zero on drift.
+It reports drift in the model allowlist, agent pins, plugin loading, the running service, and the
+config folder itself, and exits non-zero on drift.

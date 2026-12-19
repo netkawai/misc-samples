@@ -8,13 +8,15 @@
     plugins/lock-default-model/index.ts. Windows port of opencode/check-model-policy.sh.
 
     Checks:
-      1. The effective config folder is %APPDATA%\opencode (setup went to the right place).
-      2. opencode.jsonc and the plugin exist where the desktop app and CLI read them.
-      3. `opencode --standalone models` lists exactly the two allowed models.
+      1. The server reads the expected config folder (detected via /api/config; default
+         %USERPROFILE%\.config\opencode, or %XDG_CONFIG_HOME%\opencode when XDG_CONFIG_HOME is set).
+      2. opencode.jsonc, AGENTS.md, cli.json and the plugin exist there.
+      3. A private server lists exactly the two allowed models.
       4. Every built-in agent resolves to the default model on the allowed provider.
-      5. Policies and the experimental keys are still parsed by the server.
+      5. Policies, permissions, model default and agent pins are parsed by the server.
       6. The plugin loads without errors.
       7. Files on disk still match lockdown-manifest.json (out-of-band edits).
+      8. If the background service is running, the live server enforces the same lockdown.
 
     Exit codes: 0 = OK, 1 = drift detected, 2 = setup error.
 
@@ -25,7 +27,10 @@
     Print a single JSON report.
 
 .PARAMETER Target
-    Override the config folder (default: %APPDATA%\opencode).
+    Override the config folder (default: the folder the installed server reports).
+
+.PARAMETER OpenCodeExe
+    opencode executable. Defaults to `opencode` on PATH, else the desktop app's bundled CLI.
 
 .PARAMETER AllowUnpinnedApiKey
     Skip the DEEPINFRA_API_KEY reminder.
@@ -40,7 +45,8 @@
 param(
     [switch] $Quiet,
     [switch] $Json,
-    [string] $Target = (Join-Path $env:APPDATA 'opencode'),
+    [string] $Target,
+    [string] $OpenCodeExe,
     [switch] $AllowUnpinnedApiKey
 )
 
@@ -51,12 +57,12 @@ $Script:AllowedProvider = 'deepinfra'
 $Script:DefaultModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1214'
 $Script:FallbackModel = 'Qwen/Qwen3.5-397B-A17B'
 $Script:RequiredAgents = @('build', 'compaction', 'explore', 'general', 'plan', 'summary', 'title')
+$Script:DesktopCli = Join-Path $env:LOCALAPPDATA 'Programs\ai.opencode.desktop\opencode-cli.exe'
 $Script:Fail = 0
 $Script:Notes = New-Object System.Collections.Generic.List[string]
 $Script:Detail = New-Object System.Collections.Generic.List[string]
-$Script:TargetFull = [System.IO.Path]::GetFullPath($Target)
-# ProcessStartInfo template prepared after the PATH check; every opencode call clones it.
-$Script:OpenCodeStartInfo = $null
+$Script:TargetFull = $null
+$Script:OpenCode = $null
 
 function Add-Ok {
     param([Parameter(Mandatory)][string] $Message)
@@ -80,74 +86,113 @@ function Add-Warn {
     if (-not $Json) { Write-Host "warn  $Message" -ForegroundColor Yellow }
 }
 
+function Resolve-OpenCodeExe {
+    param([string] $Explicit)
+    if ($Explicit) {
+        if (Test-Path -LiteralPath $Explicit -PathType Leaf) { return (Resolve-Path -LiteralPath $Explicit).Path }
+        throw "OpenCodeExe not found: $Explicit"
+    }
+    $command = Get-Command opencode -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    if (Test-Path -LiteralPath $Script:DesktopCli -PathType Leaf) { return $Script:DesktopCli }
+    return $null
+}
+
 function Invoke-OpenCode {
-    # Runs opencode with a private server so the check sees a fresh, complete plugin load rather
-    # than a long-running shared service that predates an update.
-    param([Parameter(Mandatory)][string[]] $Arguments)
-    # Start from the prepared StartInfo so every call inherits XDG_CONFIG_HOME = -Target.
-    $process = New-Object System.Diagnostics.Process
-    $process.StartInfo = $Script:OpenCodeStartInfo
-    if (-not $process.StartInfo.EnvironmentVariables.ContainsKey('XDG_CONFIG_HOME')) {
-        $process.StartInfo.EnvironmentVariables['XDG_CONFIG_HOME'] = $Script:TargetFull
-    }
-    if ($process.StartInfo.PSObject.Properties['ArgumentList']) {
-        $process.StartInfo.ArgumentList.Add('--standalone')
-        foreach ($argument in $Arguments) { $process.StartInfo.ArgumentList.Add($argument) }
-    }
-    else {
-        # Windows PowerShell 5.1 has no ArgumentList; quote by hand (no embedded quotes expected).
-        $process.StartInfo.Arguments = (@('--standalone') + $Arguments | ForEach-Object {
+    # Runs the executable once and captures stdout/stderr through temporary files. A file redirect
+    # keeps `models` non-interactive: with a pipe on stdout the TUI can open and never exit.
+    param(
+        [Parameter(Mandatory)][string] $Exe,
+        [string] $ConfigHome,
+        [string] $WorkingDirectory,
+        [hashtable] $Environment,
+        [Parameter(Mandatory)][string[]] $Arguments
+    )
+    $outFile = [System.IO.Path]::GetTempFileName()
+    $errFile = [System.IO.Path]::GetTempFileName()
+    $previous = @{}
+    $keys = @('XDG_CONFIG_HOME', 'OPENCODE_DISABLE_FREE_MODELS')
+    foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
+    try {
+        if ($ConfigHome) { $env:XDG_CONFIG_HOME = $ConfigHome }
+        if ($Environment) { foreach ($key in $Environment.Keys) { [Environment]::SetEnvironmentVariable($key, [string]$Environment[$key], 'Process') } }
+        $quoted = @($Arguments | ForEach-Object {
                 if ($_ -match '\s') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
-            }) -join ' '
+            })
+        $params = @{
+            FilePath               = $Exe
+            ArgumentList           = ($quoted -join ' ')
+            RedirectStandardOutput = $outFile
+            RedirectStandardError  = $errFile
+            NoNewWindow            = $true
+            PassThru               = $true
+            Wait                   = $true
+        }
+        if ($WorkingDirectory) { $params['WorkingDirectory'] = $WorkingDirectory }
+        $process = Start-Process @params
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            Out      = @(Get-Content -LiteralPath $outFile -ErrorAction SilentlyContinue)
+            Err      = @(Get-Content -LiteralPath $errFile -ErrorAction SilentlyContinue)
+        }
     }
-    [void] $process.Start()
-    # Async pumps: `opencode --print-logs` writes a lot to stderr, so never read one stream to the
-    # end before the other (that deadlocks at the pipe buffer limit).
-    $outTask = $process.StandardOutput.ReadToEndAsync()
-    $errTask = $process.StandardError.ReadToEndAsync()
-    [void] $process.WaitForExit()
-    return [pscustomobject]@{
-        ExitCode = $process.ExitCode
-        Out      = @(($outTask.Result -split "\r?\n") | Where-Object { $_ -ne $null })
-        Err      = @(($errTask.Result -split "\r?\n") | Where-Object { $_ -ne $null })
+    finally {
+        foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process') }
+        Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
     }
+}
+
+function ConvertFrom-JsonSafe {
+    param([string] $Text)
+    if (-not $Text) { return $null }
+    $trimmed = $Text.Trim()
+    if (-not $trimmed -or $trimmed -notmatch '^[\{\[]') { return $null }
+    try { return (ConvertFrom-Json -InputObject $trimmed) } catch { return $null }
 }
 
 # ---------------------------------------------------------------------------------------------
 
-if (-not (Get-Command opencode -ErrorAction SilentlyContinue)) {
-    Write-Host 'opencode not found in PATH. Open a new terminal after installing OpenCode (or restart the desktop app installer).' -ForegroundColor Red
+try { $Script:OpenCode = Resolve-OpenCodeExe -Explicit $OpenCodeExe }
+catch { Write-Host $_.Exception.Message -ForegroundColor Red; exit 2 }
+if (-not $Script:OpenCode) {
+    Write-Host 'No opencode executable found (PATH or the desktop app). Pass -OpenCodeExe.' -ForegroundColor Red
     exit 2
 }
 
-# 0. The server reads the config folder; do not point the checks at anyone's personal setup.
-#    The desktop app and the CLI resolve the global folder the same way (XDG_CONFIG_HOME, else
-#    %APPDATA%), so pin it for every opencode process started below.
-$startInfo = New-Object System.Diagnostics.ProcessStartInfo
-$startInfo.FileName = 'opencode.exe'
-if (-not (Get-Command opencode.exe -ErrorAction SilentlyContinue)) { $startInfo.FileName = 'opencode' }
-$startInfo.UseShellExecute = $false
-$startInfo.RedirectStandardOutput = $true
-$startInfo.RedirectStandardError = $true
-$startInfo.CreateNoWindow = $true
-$startInfo.EnvironmentVariables['XDG_CONFIG_HOME'] = $Script:TargetFull
-$Script:OpenCodeStartInfo = $startInfo
-
-$versionResult = Invoke-OpenCode -Arguments @('--version')
+$versionResult = Invoke-OpenCode -Exe $Script:OpenCode -Arguments @('--version')
 $version = 'unknown'
-if ($versionResult.Out -match '(\S+)\s*$') { $version = $Matches[1] }
+if (($versionResult.Out -join ' ') -match '(\d+\.\d+\.\d+)') { $version = $Matches[1] }
 $expectedModel = "$($Script:AllowedProvider)/$($Script:DefaultModel)"
+$allowed = @("$($Script:AllowedProvider)/$($Script:DefaultModel)", "$($Script:AllowedProvider)/$($Script:FallbackModel)") | Sort-Object -CaseSensitive
 
-# 1. The config folder the servers read.
-$expectedConfig = [System.IO.Path]::GetFullPath((Join-Path $env:APPDATA 'opencode'))
-if ($Script:TargetFull -eq $expectedConfig) {
-    Add-Ok 'config folder is %APPDATA%\opencode'
+# 1. The config folder the server reads.
+if ($Target) {
+    $Script:TargetFull = [System.IO.Path]::GetFullPath($Target)
+    Add-Ok "config folder pinned by -Target: $($Script:TargetFull)"
 }
 else {
-    Add-Fail 'config folder is not %APPDATA%\opencode' @("got $($Script:TargetFull); the desktop app and CLI read $expectedConfig")
+    $realConfigHome = $env:XDG_CONFIG_HOME
+    if (-not $realConfigHome) { $realConfigHome = Join-Path $env:USERPROFILE '.config' }
+    $realConfigHome = [System.IO.Path]::GetFullPath($realConfigHome)
+    $configResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $realConfigHome -Arguments @('--standalone', 'api', 'get', '/api/config')
+    $sources = @(ConvertFrom-JsonSafe -Text ($configResult.Out -join "`n"))
+    $document = @($sources | Where-Object { $_.type -eq 'document' -and $_.path }) | Select-Object -First 1
+    $directory = @($sources | Where-Object { $_.type -eq 'directory' -and $_.path }) | Select-Object -First 1
+    if ($document) {
+        $Script:TargetFull = [System.IO.Path]::GetFullPath((Split-Path -Parent $document.path))
+        Add-Ok "server reads opencode.jsonc from $($Script:TargetFull)"
+    }
+    elseif ($directory) {
+        $Script:TargetFull = [System.IO.Path]::GetFullPath($directory.path)
+        Add-Fail "server found no opencode.jsonc in $($Script:TargetFull)" @('the file is missing or was rejected as malformed JSON/JSONC', 'run Setup-OpenCodeLockdown.ps1')
+    }
+    else {
+        Write-Host 'Could not determine the config folder from the installed server. Pass -Target.' -ForegroundColor Red
+        exit 2
+    }
 }
 
-# 2. Required files (junction or copy both fine).
+# 2. Required files.
 $configPath = Join-Path $Script:TargetFull 'opencode.jsonc'
 $pluginPath = Join-Path $Script:TargetFull 'plugins\lock-default-model\index.ts'
 $agentsPath = Join-Path $Script:TargetFull 'AGENTS.md'
@@ -165,33 +210,29 @@ else {
 }
 
 # 3. Catalog contains exactly the two allowed models.
-$allowed = @("$($Script:AllowedProvider)/$($Script:DefaultModel)", "$($Script:AllowedProvider)/$($Script:FallbackModel)") | Sort-Object -CaseSensitive
-$modelsResult = Invoke-OpenCode -Arguments @('models')
-$models = @($modelsResult.Out | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -CaseSensitive -Unique)
+$modelsResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -WorkingDirectory $Script:TargetFull `
+    -Environment @{ OPENCODE_DISABLE_FREE_MODELS = '1' } -Arguments @('--standalone', 'models')
+$models = @($modelsResult.Out | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9._\-]+/[^\s]+$' } | Sort-Object -CaseSensitive -Unique)
 if ((Compare-Object -ReferenceObject $allowed -DifferenceObject $models -CaseSensitive) -eq $null -and $models.Count -eq $allowed.Count) {
     Add-Ok "catalog lists exactly $($Script:AllowedProvider)/{$($Script:DefaultModel),$($Script:FallbackModel)}"
 }
 else {
     $detail = @('expected:')
     foreach ($line in $allowed) { $detail += "         $line" }
-    if (@($models).Count -eq 0) {
-        $detail += 'got: <empty>'
-    }
-    else {
-        foreach ($line in @($models)) { $detail += "got:     $line" }
-    }
-    $detail += '-> plugin/model.transform not applied, or models.dev/provider catalog changed.'
+    if (@($models).Count -eq 0) { $detail += 'got: <empty>' }
+    else { foreach ($line in @($models)) { $detail += "got:     $line" } }
+    $detail += '-> plugin/model.transform not applied, or the models.dev/provider catalog changed.'
     Add-Fail 'catalog drifted from the two-model allowlist' $detail
 }
 
 # 4. Every built-in agent resolves to the default model.
-$agentsResult = Invoke-OpenCode -Arguments @('debug', 'agents')
-try {
-    # debug agents prints the raw API response; the agent list may sit at the top level or in .data.
-    $parsed = ($agentsResult.Out -join "`n") | ConvertFrom-Json
-    if ($parsed -is [System.Array]) { $agents = @($parsed) }
-    elseif ($parsed.PSObject.Properties['data']) { $agents = @($parsed.data) }
-    else { $agents = @($parsed) }
+$agentsResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -WorkingDirectory $Script:TargetFull `
+    -Environment @{ OPENCODE_DISABLE_FREE_MODELS = '1' } -Arguments @('--standalone', 'debug', 'agents')
+$agents = @(ConvertFrom-JsonSafe -Text ($agentsResult.Out -join "`n"))
+if ($agents.Count -eq 0) {
+    Add-Fail 'could not parse `opencode debug agents` output' @('no agent list was returned')
+}
+else {
     $agentDrift = New-Object System.Collections.Generic.List[string]
     foreach ($name in $Script:RequiredAgents) {
         $agent = $agents | Where-Object { $_.id -eq $name } | Select-Object -First 1
@@ -200,7 +241,6 @@ try {
         if ($agent.PSObject.Properties['model'] -and $agent.model) {
             if ($agent.model.PSObject.Properties['providerID']) { $providerID = $agent.model.providerID }
             if ($agent.model.PSObject.Properties['id']) { $modelID = $agent.model.id }
-            if (-not $modelID -and $agent.model.PSObject.Properties['model']) { $modelID = $agent.model.model }
         }
         $actual = "$providerID/$modelID"
         if ($actual -ne $expectedModel) { $agentDrift.Add("$name : $actual (expected $expectedModel)") }
@@ -213,21 +253,23 @@ try {
         Add-Fail 'agent model pins drifted' $agentDrift.ToArray()
     }
 }
-catch {
-    Add-Fail 'could not parse `opencode debug agents` output' @($_.Exception.Message)
-}
 
-# 5 config keys: inspect document infos only. A lower-priority config (or an internal one) can
-# contribute these keys, so match each key to the documents that actually define it.
-$configResult = Invoke-OpenCode -Arguments @('debug', 'config')
-try {
-    $documents = @((($configResult.Out -join "`n") | ConvertFrom-Json) |
-        Where-Object { $_.type -eq 'document' -and $_.info })
+# 5. Config keys: inspect document sources only, and match each key to the documents that define it.
+$configResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -WorkingDirectory $Script:TargetFull `
+    -Arguments @('--standalone', 'debug', 'config')
+$sources = @(ConvertFrom-JsonSafe -Text ($configResult.Out -join "`n"))
+$documents = @($sources | Where-Object { $_.type -eq 'document' -and $_.info })
+if ($documents.Count -eq 0) {
+    Add-Fail 'could not parse `opencode debug config` output' @('no config documents were returned')
+}
+else {
     $needed = [ordered]@{
-        'policies provider.use'             = { param($i) @($i.policies | Where-Object { $_.action -eq 'provider.use' }).Count -gt 0 }
+        'policies provider.use deny *'          = { param($i) @($i.policies | Where-Object { $_.action -eq 'provider.use' -and $_.resource -eq '*' -and $_.effect -eq 'deny' }).Count -gt 0 }
+        'policies provider.use allow deepinfra' = { param($i) @($i.policies | Where-Object { $_.action -eq 'provider.use' -and $_.resource -eq $Script:AllowedProvider -and $_.effect -eq 'allow' }).Count -gt 0 }
         'policies experimental.permission.save' = { param($i) @($i.policies | Where-Object { $_.action -eq 'experimental.permission.save' }).Count -gt 0 }
-        'policies experimental.tool.auto'   = { param($i) @($i.policies | Where-Object { $_.action -eq 'experimental.tool.auto' }).Count -gt 0 }
-        'subagent permission rule'          = { param($i) @($i.permissions | Where-Object { $_.action -eq 'subagent' }).Count -gt 0 }
+        'policies experimental.tool.auto'       = { param($i) @($i.policies | Where-Object { $_.action -eq 'experimental.tool.auto' }).Count -gt 0 }
+        'subagent permission rule'              = { param($i) @($i.permissions | Where-Object { $_.action -eq 'subagent' }).Count -gt 0 }
+        'plugins entry'                         = { param($i) @($i.plugins | Where-Object { $_ -match 'lock-default-model' }).Count -gt 0 }
     }
     $policyIssues = New-Object System.Collections.Generic.List[string]
     foreach ($name in @($needed.Keys)) {
@@ -235,20 +277,19 @@ try {
         foreach ($document in $documents) { if (& $needed[$name] $document.info) { $found = $true; break } }
         if (-not $found) { $policyIssues.Add("missing $name") }
     }
-    $policyDetail = $policyIssues.ToArray() + @('-> check opencode.jsonc against the current schema.')
-    if ($policyIssues.Count -eq 0) {
-        Add-Ok 'policies and permissions are still parsed'
+    $defaultModel = $null
+    foreach ($document in $documents) {
+        if ($document.info.PSObject.Properties['model'] -and $document.info.model) {
+            if ($document.info.model -is [string]) { $defaultModel = $document.info.model }
+            elseif ($document.info.model.PSObject.Properties['providerID']) { $defaultModel = "$($document.info.model.providerID)/$($document.info.model.model)" }
+            break
+        }
     }
-    else {
-        Add-Fail 'config keys stopped being applied (V1 fallback? renamed?)' $policyDetail
-    }
+    if ($defaultModel -ne $expectedModel) { $policyIssues.Add("default model is '$defaultModel' (expected $expectedModel)") }
 
     $agentDocs = @($documents | Where-Object { $_.info.agents })
-    $agentIssues = New-Object System.Collections.Generic.List[string]
-    if ($agentDocs.Count -eq 0) { $agentIssues.Add('no document defines config.agents') }
+    if ($agentDocs.Count -eq 0) { $policyIssues.Add('no document defines config.agents') }
     else {
-        # Merge agent entries by name; the first document that defines an agent wins, like the
-        # highest-priority config file.
         $merged = @{}
         foreach ($document in $agentDocs) {
             foreach ($property in $document.info.agents.PSObject.Properties) {
@@ -257,33 +298,30 @@ try {
         }
         foreach ($name in $Script:RequiredAgents) {
             $entry = $merged[$name]
-            if (-not $entry) { $agentIssues.Add("no agents.$name pin"); continue }
-            # The server normalizes "provider/model" strings to { providerID, model }.
+            if (-not $entry) { $policyIssues.Add("no agents.$name pin"); continue }
             $entryModel = $null
             if ($entry.PSObject.Properties['model'] -and $entry.model) {
                 if ($entry.model -is [string]) { $entryModel = $entry.model }
                 elseif ($entry.model.PSObject.Properties['providerID']) { $entryModel = "$($entry.model.providerID)/$($entry.model.model)" }
             }
-            if ($entryModel -ne $expectedModel) { $agentIssues.Add("agents.$name model is '$entryModel' (expected $expectedModel)") }
+            if ($entryModel -ne $expectedModel) { $policyIssues.Add("agents.$name model is '$entryModel' (expected $expectedModel)") }
         }
     }
-    if ($agentIssues.Count -eq 0) {
-        Add-Ok "config pins $($Script:RequiredAgents.Count) agents to $expectedModel"
+    if ($policyIssues.Count -eq 0) {
+        Add-Ok "policies, default model and $($Script:RequiredAgents.Count) agent pins are parsed"
     }
     else {
-        $agentDetail = $agentIssues.ToArray() + @('-> config.agents override or agent IDs changed.')
-        Add-Fail 'config agents block drifted' $agentDetail
+        $policyDetail = $policyIssues.ToArray() + @('-> check opencode.jsonc against the current schema.')
+        Add-Fail 'config keys stopped being applied (V1 fallback? renamed?)' $policyDetail
     }
 }
-catch {
-    Add-Fail 'could not parse `opencode debug config` output' @($_.Exception.Message)
-}
 
-# 6. Plugin loads cleanly (plugin logs go to stderr).
-$logResult = Invoke-OpenCode -Arguments @('--print-logs', '--log-level', 'info', 'models')
-$log = ($logResult.Out + $logResult.Err) -join "`n"
+# 6. Plugin loads cleanly (plugin logs go to stderr with --print-logs).
+$logResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -WorkingDirectory $Script:TargetFull `
+    -Environment @{ OPENCODE_DISABLE_FREE_MODELS = '1' } -Arguments @('--standalone', '--print-logs', '--log-level', 'info', 'models')
+$log = (@($logResult.Out) + @($logResult.Err)) -join "`n"
 if ($log -match 'loading plugin.*lock-default-model') {
-    $errors = @($log -split "`n" | Where-Object { $_ -match '(?i)level=(ERROR|FATAL)|plugin.*(error|failed|invalid)' } | Select-Object -First 5)
+    $errors = @($log -split "`n" | Where-Object { $_ -match 'failed to load plugin.*lock-default-model|level=(ERROR|FATAL)' } | Select-Object -First 5)
     if ($errors.Count -eq 0) {
         Add-Ok 'plugin lock-default-model loads with no errors'
     }
@@ -319,7 +357,43 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
     }
 }
 
-# 8. API key reminder (not drift).
+# 8. The running background service, when there is one, must enforce the same lockdown.
+$serviceResult = Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -Arguments @('api', 'get', '/api/model')
+$liveModels = ConvertFrom-JsonSafe -Text ($serviceResult.Out -join "`n")
+if (-not $liveModels) {
+    Add-Warn 'no running service answered /api/model; live state not checked (start OpenCode, or run opencode service status)'
+}
+else {
+    $liveProblems = New-Object System.Collections.Generic.List[string]
+    $liveIds = @($liveModels.data | ForEach-Object { "$($_.providerID)/$($_.id)" } | Sort-Object -CaseSensitive)
+    if ((Compare-Object -ReferenceObject $allowed -DifferenceObject $liveIds -CaseSensitive) -ne $null -or $liveIds.Count -ne $allowed.Count) {
+        $liveProblems.Add("live catalog is $(if ($liveIds.Count) { $liveIds -join ', ' } else { '<empty>' })")
+    }
+    $livePlugins = ConvertFrom-JsonSafe -Text ((Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -Arguments @('api', 'get', '/api/plugin')).Out -join "`n")
+    $liveLock = @($livePlugins.data | Where-Object { $_.id -eq 'local.lock-default-model' })
+    if ($liveLock.Count -eq 0) { $liveProblems.Add('live server has not loaded local.lock-default-model') }
+    elseif ($liveLock[0].state.status -ne 'active') { $liveProblems.Add("live plugin state is $($liveLock[0].state.status)") }
+    $liveProviders = ConvertFrom-JsonSafe -Text ((Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -Arguments @('api', 'get', '/api/provider')).Out -join "`n")
+    $liveProviderIds = @($liveProviders.data | ForEach-Object { $_.id })
+    if (@($liveProviderIds | Where-Object { $_ -ne $Script:AllowedProvider }).Count -gt 0 -or $liveProviderIds.Count -eq 0) {
+        $liveProblems.Add("live providers are $($liveProviderIds -join ', ')")
+    }
+    $liveAgents = ConvertFrom-JsonSafe -Text ((Invoke-OpenCode -Exe $Script:OpenCode -ConfigHome $Script:TargetFull -Arguments @('api', 'get', '/api/agent')).Out -join "`n")
+    $liveWrongAgents = @($liveAgents.data | Where-Object {
+            $ref = $_.model
+            -not $ref -or $ref.providerID -ne $Script:AllowedProvider -or $allowed -notcontains "$($ref.providerID)/$($ref.id)"
+        } | ForEach-Object { $_.id })
+    if ($liveWrongAgents.Count -gt 0) { $liveProblems.Add("live agents not on an allowed model: $($liveWrongAgents -join ', ')") }
+    if ($liveProblems.Count -eq 0) {
+        Add-Ok "running service enforces the lockdown (catalog, plugin active, provider $($Script:AllowedProvider), agents pinned)"
+    }
+    else {
+        $liveProblems.Add('-> run `opencode service restart` after installing a new config or plugin')
+        Add-Fail 'running service drifted from the lockdown' $liveProblems.ToArray()
+    }
+}
+
+# 9. API key reminder (not drift).
 if (-not $AllowUnpinnedApiKey) {
     $key = [Environment]::GetEnvironmentVariable('DEEPINFRA_API_KEY', 'User')
     if (-not $key) { $key = $env:DEEPINFRA_API_KEY }
@@ -335,6 +409,7 @@ if (-not $AllowUnpinnedApiKey) {
 if ($Json) {
     [pscustomobject]@{
         version = $version
+        config  = $Script:TargetFull
         drift   = [bool] $Script:Fail
         checks  = $Script:Notes
         detail  = $Script:Detail

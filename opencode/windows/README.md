@@ -46,26 +46,40 @@ The Linux setup is three symlinks (`~/.config/opencode/opencode.jsonc`, `AGENTS.
 
 Recommendation, and the order the installer applies:
 
-1. **Junction the *folder*, not the files.** `%APPDATA%\opencode` is a junction to
-   `…\misc-samples\opencode\windows`, and `%APPDATA%\opencode\plugins` too. A junction is
+1. **Junction the *folder*, not the files.** `%USERPROFILE%\.config\opencode` is a junction to
+   `…\misc-samples\opencode\windows`, and its `plugins` folder too. A junction is
    created by a non-elevated process, Windows Explorer shows it as an ordinary folder, and
    OpenCode/editors resolve it transparently. That gives you the "edit once in the repo, both
    clients see it" property of symlinks without the privilege problem.
 2. **If the folder already exists with content** (an earlier copy install), the script leaves it
    alone, copies the files, and tells you how to convert. Copy mode is supported permanently: the
    installer never silently deletes anything.
-3. **Never a symlink.** `opencode.jsonc` inside `%APPDATA%` must be its own real file (junction
+3. **Never a symlink.** `opencode.jsonc` inside the config folder must be its own real file (junction
    targets must be directories), so single files are always copies or reached through the
    junctioned folder.
+
+## Which folder the server reads
+
+OpenCode 2.6.4 for Windows reads `%XDG_CONFIG_HOME%\opencode` when `XDG_CONFIG_HOME` is set, and
+`%USERPROFILE%\.config\opencode` otherwise. It **does not read `%APPDATA%\opencode`** even though
+Windows sets `APPDATA`. An install left in `%APPDATA%\opencode` loads no config and no plugin, so
+the full model catalog stays visible and nothing is enforced.
+
+`Setup-OpenCodeLockdown.ps1` asks the installed server for its folder
+(`opencode --standalone api get /api/config`) and refuses to install into `%APPDATA%\opencode` on
+v2. `Test-OpenCodePolicy.ps1` checks the same thing first, then the live state of the running
+service. The scripts find the CLI at `opencode` on PATH, else
+`%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.exe`.
 
 Why this is enough — with junctions or copies, nothing depends on "link support" at all, because
 the config directory holds **real files**:
 
 ```
-%APPDATA%\opencode\                     C:\Users\<you>\AppData\Roaming\opencode
+%USERPROFILE%\.config\opencode\        C:\Users\<you>\.config\opencode
 ├── opencode.jsonc
 ├── AGENTS.md
 ├── cli.json
+├── lockdown-manifest.json             SHA-256 of the installed files (written by Setup)
 └── plugins\
     └── lock-default-model\
         └── index.ts
@@ -80,8 +94,10 @@ Things that changed versus Linux because of that layout:
   the plugin list — that is why `Test-OpenCodePolicy.ps1` checks the entrypoint exists.)
 - **`AGENTS.md` is an ordinary file**, not a symlink.
 - **`instructions` lists the absolute `AGENTS.md` path** in addition to discovery. With folder
-  redirection (OneDrive / enterprise `APPDATA` on another drive) OpenCode's global-instruction
-  lookup can miss the file; the explicit path cannot.
+  redirection (OneDrive / enterprise home on another drive) OpenCode's global-instruction lookup can
+  miss the file; the explicit path cannot. `Setup-OpenCodeLockdown.ps1` rewrites that entry in the
+  installed `opencode.jsonc` to the real `AGENTS.md` in the detected folder (the repository copy
+  keeps a `%USERNAME%` placeholder).
 
 ---
 
@@ -90,11 +106,13 @@ Things that changed versus Linux because of that layout:
 OpenCode's architecture is client/server: Desktop, the TUI, `opencode run` and editors all talk to
 a background **server** that owns config, plugins, permissions and tool execution. On Windows:
 
-- Global server config is `%APPDATA%\opencode\opencode.jsonc`. The desktop app's own server, the
-  shared background service, and `opencode --standalone` all discover that same directory.
+- Global server config is `%USERPROFILE%\.config\opencode\opencode.jsonc` (or
+  `%XDG_CONFIG_HOME%\opencode\opencode.jsonc` when `XDG_CONFIG_HOME` is set). The desktop app's
+  own server, the shared background service, and `opencode --standalone` all discover that same
+  directory. `%APPDATA%\opencode` is ignored by 2.6.4.
 - `cli.json` (TUI look and feel) lives next to it; Desktop ignores it. That is why `cli.json` there
   only contains harmless terminal settings (`terminal.copy`, `session.permissions: prompt`).
-- The desktop app also loads plugins from `%APPDATA%\opencode\plugins`, so the allowlist plugin runs
+- The desktop app also loads plugins from that folder's `plugins`, so the allowlist plugin runs
   in the app's server too.
 
 So there is **no separate desktop configuration to maintain**. Desktop-only pitfalls to know:
@@ -109,15 +127,17 @@ So there is **no separate desktop configuration to maintain**. Desktop-only pitf
 CLI-only notes:
 
 - Package managers are not supported on Windows; install the standalone `opencode` binary and put
-  it on `PATH`.
+  it on `PATH`. The Desktop app also ships `opencode-cli.exe` in
+  `%LOCALAPPDATA%\Programs\ai.opencode.desktop`; the scripts use it when `opencode` is not on PATH.
 - Use **Windows Terminal** (`wt.exe`). The legacy conhost console does not render the TUI correctly.
 - The server is a background process: after changing config *files*, no restart is needed
   (config is watched), but after a plugin **API** change, restart it once:
-  `opencode service restart`.
+  `opencode service restart` (or `& "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-cli.exe" service restart`).
 - If the CLI was installed before this lockdown, its shared service may already be running with the
-  old config. `Setup` and `Test` both use `--standalone` (private server, fresh plugin load), so
-  their results are accurate; run `opencode service restart` once afterwards so your interactive
-  session picks it up immediately.
+  old config. `Setup` and `Test` run a private `--standalone` server (fresh plugin load), and
+  `Test` also queries the running service; run `opencode service restart` if the live check fails.
+- `opencode models` without a terminal opens the TUI. The scripts capture `--standalone models`
+  through a file redirect so it prints the two model ids and exits.
 
 ### API key
 
@@ -137,9 +157,11 @@ the key in `opencode.jsonc`; it does not belong there and is not a supported fie
 
 1. `policies`: `provider.use` denied for everything except `deepinfra`.
 2. `agents`: `build`, `plan`, `general`, `explore`, `title`, `summary`, `compaction` pinned to
-   `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`.
-3. `plugins/lock-default-model`: trims the model catalog to the two allowed models, pins any
-   session model back to the default, and rewrites any `subagent` model override.
+   `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`; root `model` sets the same default.
+3. `plugins/lock-default-model`: trims the model catalog to the two allowed models, so any other
+   model (including one requested on the command line or in a subagent) is rejected as unavailable.
+   On 2.6.4 the catalog filter is the step that takes effect; the default model comes from the
+   root `model` field and the agent pins from `agents`.
 
 Windows additions (also fine to adopt on Linux):
 
@@ -185,7 +207,8 @@ those resolve to.
 | Symptom | Fix |
 | --- | --- |
 | `opencode` opens a GL screen full of garbage | Run it in Windows Terminal, not the legacy console |
-| `models` lists more than two | Plugin not loaded: run `Test-OpenCodePolicy.ps1`; check `plugins` entry and `index.ts` exist under `%APPDATA%\opencode\plugins\lock-default-model` |
+| `models` lists more than two | Plugin not loaded or wrong config folder: run `Test-OpenCodePolicy.ps1`; check `plugins` entry and `index.ts` exist under `%USERPROFILE%\.config\opencode\plugins\lock-default-model` |
+| Config changes seem ignored | The server reads `%USERPROFILE%\.config\opencode` (or `%XDG_CONFIG_HOME%\opencode`), not `%APPDATA%\opencode`; run `Test-OpenCodePolicy.ps1` |
 | `opencode` not found after install | Open a new terminal (PATH is per-process) |
 | Skills/commands rejected with `Restricted call: skills` | Install once without the lockdown (see `<repo>/opencode/` notes), or re-run `Setup` from an unrestricted shell |
 | Key prompts every run | Set the user env var shown above, then start OpenCode from a new terminal |

@@ -3,10 +3,13 @@
 
   // ---------------------------------------------------------------------------
   // OpenCode global config for Windows.
-  // Installed by Setup-OpenCodeLockdown.ps1 to %APPDATA%\opencode\opencode.jsonc
-  // (= C:\Users\<you>\AppData\Roaming\opencode\opencode.jsonc), the Windows
-  // equivalent of ~/.config/opencode/opencode.jsonc. Do not hand-edit the copy
-  // under %APPDATA%; edit this file and re-run the setup script.
+  // Installed by Setup-OpenCodeLockdown.ps1 into the folder the installed
+  // server actually reads:
+  //   %XDG_CONFIG_HOME%\opencode  if XDG_CONFIG_HOME is set
+  //   %USERPROFILE%\.config\opencode  otherwise
+  // (OpenCode 2.6.4 ignores %APPDATA%\opencode even though Windows sets APPDATA;
+  // the installer detects the real folder and refuses to install anywhere else.)
+  // Do not hand-edit the installed copy; edit this file and re-run the setup script.
   // ---------------------------------------------------------------------------
 
   // 1. Default model for new sessions.
@@ -56,10 +59,12 @@
   },
 
   // 5. AGENTS.md: discovered automatically as the global instruction file in this same
-  //    %APPDATA%\opencode folder. The absolute path below is belt-and-braces, because with an
-  //    APPDATA that lives outside the home directory (folder redirection) OpenCode's global
-  //    instruction lookup can miss it. Replace %USERNAME% if you deploy for another account.
-  "instructions": ["C:\\Users\\%USERNAME%\\AppData\\Roaming\\opencode\\AGENTS.md"],
+  //    config folder. The absolute path below is belt-and-braces, because with a home directory
+  //    that lives elsewhere (folder redirection) OpenCode's global instruction lookup can miss
+  //    it. Setup-OpenCodeLockdown.ps1 rewrites it to the detected folder on install, and
+  //    rewrites the legacy %APPDATA% path it used before 2.6.4. Replace %USERNAME% if you
+  //    deploy for another account.
+  "instructions": ["C:\\Users\\%USERNAME%\\.config\\opencode\\AGENTS.md"],
 
   // 6. Load the model allowlist plugin by PATH, not by discovery.
   //    Windows has no useful symlinks for this, so the plugin lives next to this file and is
