@@ -15,7 +15,7 @@ Deploying a real file (not a symlink) is deliberate, see README.md.
 
 Only these two models are permitted:
 
-- `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (default)
+- `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` (default)
 - `deepinfra/Qwen/Qwen3.5-397B-A17B`
 
 `deepinfra` is the only allowed provider. Do not select, suggest, or request any other model or

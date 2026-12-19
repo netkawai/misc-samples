@@ -48,7 +48,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $Script:AllowedProvider = 'deepinfra'
-$Script:DefaultModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017'
+$Script:DefaultModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1214'
 $Script:FallbackModel = 'Qwen/Qwen3.5-397B-A17B'
 $Script:RequiredAgents = @('build', 'compaction', 'explore', 'general', 'plan', 'summary', 'title')
 $Script:Fail = 0

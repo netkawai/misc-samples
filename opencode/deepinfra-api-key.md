@@ -57,6 +57,6 @@ opencode --standalone models
 
 ```sh
 opencode --standalone models        # expect exactly the two deepinfra/* models
-opencode --standalone debug agents  # all 7 agents on deepseek-ai/DeepSeek-V4.1-Flash-1017
+opencode --standalone debug agents  # all 7 agents on deepseek-ai/DeepSeek-V4.1-Flash-1214
 opencode/check-model-policy.sh      # exit 0 = allowlist intact
 ```

@@ -64,7 +64,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $AllowedProvider = 'deepinfra'
-$DefaultModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1017'
+$DefaultModel = 'deepseek-ai/DeepSeek-V4.1-Flash-1214'
 $FallbackModel = 'Qwen/Qwen3.5-397B-A17B'
 
 # ---------------------------------------------------------------------------------------------

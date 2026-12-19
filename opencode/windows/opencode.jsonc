@@ -11,10 +11,10 @@
 
   // 1. Default model for new sessions.
   //    Only TWO models are allowed (enforced by the model allowlist plugin):
-  //      - deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017 (default)
+  //      - deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214 (default)
   //      - deepinfra/Qwen/Qwen3.5-397B-A17B
   //    Every other model from every provider is removed from the catalog.
-  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
 
   // 2. Ask permission before spawning ANY subagent (via `subagent` tool or Code Mode `agent()`).
   //    Change "ask" to "deny" to block subagent spawning completely.
@@ -31,28 +31,28 @@
     { "action": "experimental.tool.auto", "resource": "subagent:*", "effect": "deny" }
   ],
 
-  // 4. Lock ALL built-in visible AND hidden maintenance agents to DeepSeek-V4.1-Flash-1017.
+  // 4. Lock ALL built-in visible AND hidden maintenance agents to DeepSeek-V4.1-Flash-1214.
   //    Primary agents may be switched by hand to Qwen/Qwen3.5-397B-A17B; the plugin strips it back
   //    to the default for subagents so child work never silently moves to the other model.
   //    `build` denies launching subagents as well, so a UI-launched session cannot fan out
   //    without an explicit hand switch to another agent.
   "agents": {
     "build": {
-      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
       "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
     },
-    "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
+    "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
     "general": {
-      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
       "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
     },
     "explore": {
-      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
       "permissions": [{ "action": "subagent", "resource": "*", "effect": "deny" }]
     },
-    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" }
+    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" }
   },
 
   // 5. AGENTS.md: discovered automatically as the global instruction file in this same

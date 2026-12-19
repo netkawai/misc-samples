@@ -9,7 +9,7 @@
 set -uo pipefail
 
 ALLOWED_PROVIDER="deepinfra"
-DEFAULT_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1017"
+DEFAULT_MODEL="deepseek-ai/DeepSeek-V4.1-Flash-1214"
 FALLBACK_MODEL="Qwen/Qwen3.5-397B-A17B"
 ALLOWED="${ALLOWED_PROVIDER}/${DEFAULT_MODEL}
 ${ALLOWED_PROVIDER}/${FALLBACK_MODEL}"

@@ -137,7 +137,7 @@ the key in `opencode.jsonc`; it does not belong there and is not a supported fie
 
 1. `policies`: `provider.use` denied for everything except `deepinfra`.
 2. `agents`: `build`, `plan`, `general`, `explore`, `title`, `summary`, `compaction` pinned to
-   `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
+   `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`.
 3. `plugins/lock-default-model`: trims the model catalog to the two allowed models, pins any
    session model back to the default, and rewrites any `subagent` model override.
 

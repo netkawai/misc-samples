@@ -2,17 +2,17 @@ import { Model, Plugin, Provider } from "@opencode/plugin"
 
 const ALLOWED_PROVIDER = "deepinfra"
 const ALLOWED_MODELS = new Set([
-  "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214",
   "Qwen/Qwen3.5-397B-A17B",
 ])
-const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+const DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
 
 /**
- * Locks OpenCode to deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017 (default) plus
+ * Locks OpenCode to deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214 (default) plus
  * deepinfra/Qwen/Qwen3.5-397B-A17B, and blocks every other model:
  * 1. Removes every model from the active catalog except the two allowed ones (blocking
  *    `subagent` overrides, Code Mode `agent()`/`llm()`, and other DeepInfra models).
- * 2. Defaults to DeepSeek-V4.1-Flash-1017 and pins any disallowed session model back to it.
+ * 2. Defaults to DeepSeek-V4.1-Flash-1214 and pins any disallowed session model back to it.
  * 3. Constrains `subagent` tool calls: a requested model may be either allowed model, but
  *    anything else (or no model) falls back to the default model.
  */

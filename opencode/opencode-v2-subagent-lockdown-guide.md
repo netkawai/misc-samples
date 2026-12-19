@@ -17,7 +17,7 @@ You should also explicitly lock the three hidden background maintenance agents (
   "$schema": "https://opencode.ai/config.json",
 
   // 1. Default model for new sessions
-  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
 
   // 2. Ask permission before launching ANY subagent (or change "ask" to "deny" to block completely)
   "permissions": [
@@ -32,13 +32,13 @@ You should also explicitly lock the three hidden background maintenance agents (
 
   // 4. Lock ALL visible AND hidden maintenance agents to DeepSeek
   "agents": {
-    "build": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "general": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "explore": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017" }
+    "build": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "plan": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "general": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "explore": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "title": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "summary": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+    "compaction": { "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214" }
   }
 }
 ```

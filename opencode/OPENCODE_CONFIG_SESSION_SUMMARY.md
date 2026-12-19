@@ -1,6 +1,6 @@
 # OpenCode Configuration and Session Management
 
-## Current Live Configuration (OpenCode v2.4.4)
+## Current Live Configuration (OpenCode v2.6.3)
 
 This repo holds the active global config, symlinked into OpenCode:
 
@@ -11,9 +11,9 @@ This repo holds the active global config, symlinked into OpenCode:
 
 **Model policy:**
 - Only provider: `deepinfra` (`provider.use` deny-all, then allow `deepinfra`).
-- Only models: `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` (**default**) and `deepinfra/Qwen/Qwen3.5-397B-A17B`. Every other model is removed from the catalog by the plugin.
-- Built-in agents (`build`, `plan`, `general`, `explore`, `title`, `summary`, `compaction`) are pinned to `deepseek-ai/DeepSeek-V4.1-Flash-1017`.
-- Primary agents can be switched by hand to Qwen; subagents may request **either** allowed model. A `subagent` call with any other model (or none) is rewritten to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017`.
+- Only models: `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` (**default**) and `deepinfra/Qwen/Qwen3.5-397B-A17B`. Every other model is removed from the catalog by the plugin.
+- Built-in agents (`build`, `plan`, `general`, `explore`, `title`, `summary`, `compaction`) are pinned to `deepseek-ai/DeepSeek-V4.1-Flash-1214`.
+- Primary agents can be switched by hand to Qwen; subagents may request **either** allowed model. A `subagent` call with any other model (or none) is rewritten to `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214`.
 - Spawning any subagent still prompts (`permissions: subagent * -> ask`), with "allow always" disabled by policy. Code Mode `agent()`/`llm()` are disabled (`experimental.codemode_agents: false`).
 
 **Upgrade-drift check (run after every OpenCode upgrade):**
@@ -73,7 +73,7 @@ Example `~/.config/opencode/AGENTS.md` addition:
 
 ```markdown
 ## Model policy (MUST follow)
-Only `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017` and `deepinfra/Qwen/Qwen3.5-397B-A17B` are permitted.
+Only `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` and `deepinfra/Qwen/Qwen3.5-397B-A17B` are permitted.
 If the model picker or a tool exposes any other model, or if either allowed model is missing, do not
 continue: tell the user that the allowlist plugin or config appears to have drifted after an OpenCode
 update, and point them to opencode.jsonc and plugins/lock-default-model.ts.
@@ -109,7 +109,7 @@ OpenCode loads configuration from multiple locations in this order:
 # Global settings (~/.config/opencode/opencode.jsonc)
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "model": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
   "policies": [
     { "action": "provider.use", "resource": "*", "effect": "deny" },
     { "action": "provider.use", "resource": "deepinfra", "effect": "allow" }
