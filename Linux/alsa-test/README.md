@@ -26,10 +26,12 @@ amixer -c 0 sset Master 80% unmute
 speaker-test -c 2 -t wav -l 1
 ```
 
-To persist mixer state (needs root):
+To persist mixer state without root (save in home, restore at login):
 
 ```sh
-sudo alsactl store
+mkdir -p ~/.local/state/alsa
+/usr/sbin/alsactl -f ~/.local/state/alsa/asound.state store
+/usr/sbin/alsactl -f ~/.local/state/alsa/asound.state restore
 ```
 
 See also `notes/alsa-chrome-audio.md` for the full diagnosis on this machine.

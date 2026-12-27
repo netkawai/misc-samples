@@ -50,11 +50,24 @@ playback even though Speaker/Headphone were at 100%.
 ```sh
 amixer -c 0 sset Master 80% unmute
 speaker-test -c 2 -t wav -l 1
-sudo alsactl store        # persist across reboots (needs root; not yet run)
 ```
 
 After unmuting, `speaker-test` exited 0 and `./alsa_test` wrote frames
 successfully.
+
+### Persist mixer state without sudo
+
+`alsactl` lives in `/usr/sbin` and accepts `-f <file>`, so the state can be
+saved in the home directory as a normal user (no root required):
+
+```sh
+mkdir -p ~/.local/state/alsa
+/usr/sbin/alsactl -f ~/.local/state/alsa/asound.state store
+# restore (e.g. from ~/.config/labwc/autostart):
+/usr/sbin/alsactl -f ~/.local/state/alsa/asound.state restore
+```
+
+`~/.config/labwc/autostart` restores the saved state at login.
 
 ## Test tool
 
